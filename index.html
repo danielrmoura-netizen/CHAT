@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Bate-papo estilo WhatsApp</title>
+
+  <!-- Socket.IO (servido pelo server.js) -->
+  <script src="/socket.io/socket.io.js"></script>
+
+  <style>
+    /* ===== Reset & Base ===== */
+    :root{
+      --bg:#e5ddd5;
+      --sidebar-bg:#ffffff;
+      --accent:#00a884;
+      --accent-dark:#00897a;
+      --text:#111b21;
+      --muted:#54656f;
+      --chat-header:#f0f2f5;
+      --width-sidebar:340px;
+      --glass: rgba(255,255,255,0.6);
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body,#app{height:100%}
+    body{
+      font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background-color: #e9e7e3;
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+      height:100vh;
+      display:flex;
+      align-items:stretch;
+      justify-content:center;
+    }
+    /* Container */
+    #app{
+      width:100%;
+      max-width:1200px;
+      height:94vh;
+      margin: 12px;
+      display:flex;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.12);
+      border-radius: 10px;
+      overflow:hidden;
+    }
+
+    /* ===== Sidebar ===== */
+    .sidebar{
+      width:var(--width-sidebar);
+      min-width:280px;
+      background: linear-gradient(180deg, var(--sidebar-bg), #fbfbfb);
+      border-right:1px solid #dfe6ea;
+      display:flex;
+      flex-direction:column;
+    }
+    .sidebar-header{
+      height:72px;
+      display:flex;
+      align-items:center;
+      padding:10px 16px;
+      gap:12px;
+      background:var(--chat-header);
+      border-bottom:1px solid #e7ecef;
+    }
+
+    .avatar-btn{
+      width:48px;height:48px;border-radius:50%;overflow:hidden;border:2px solid transparent;
+      display:flex;align-items:center;justify-content:center;cursor:pointer;background:linear-gradient(135deg,#fff,#f6f6f6);
+    }
+    .avatar-btn img{width:100%;height:100%;object-fit:cover;display:block}
+
+    .header-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+    .circle-btn{
+      width:40px;height:40px;border-radius:50%;display:grid;place-items:center;cursor:pointer;
+      color:var(--muted);transition:all .15s; background:transparent;border:none;
+    }
+    .circle-btn:hover{background:#f4f6f7;color:var(--text);transform:translateY(-1px)}
+
+    .search-area{
+      padding:10px 16px;border-bottom:1px solid #eef3f4;
+    }
+    .search{
+      display:flex;align-items:center;background:#f5f7f8;padding:8px 10px;border-radius:20px;gap:8px;
+    }
+    .search input{
+      border:0;background:transparent;outline:none;font-size:14px;color:var(--text);
+      width:100%;
+    }
+
+    .contacts{
+      overflow:auto;flex:1;background:linear-gradient(180deg,#fff,#fff);
+      padding:8px 0;
+    }
+    .contact{
+      display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid #f4f6f7;cursor:pointer;
+      transition:background .12s;
+    }
+    .contact:hover{background:#f7f9fa}
+    .contact .c-avatar{width:54px;height:54px;border-radius:50%;background:#dfe6e8;overflow:hidden;display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;font-size:18px}
+    .contact .c-info{flex:1;display:flex;flex-direction:column;min-width:0}
+    .contact .c-info .name{font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .contact .c-info .last{font-size:13px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+    /* ===== Chat area ===== */
+    .chat{
+      flex:1;display:flex;flex-direction:column;background:var(--bg);
+      background-image: url("https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png");
+    }
+    .chat-header{
+      height:72px;display:flex;align-items:center;padding:10px 18px;border-bottom:1px solid #e7ecef;background:var(--chat-header);
+      gap:12px;
+    }
+    .chat-header .avatar{width:48px;height:48px;border-radius:50%;overflow:hidden;background:#dfe6e8}
+    .chat-header .info{display:flex;flex-direction:column}
+    .chat-header .info .title{font-weight:600;color:var(--text)}
+    .chat-header .info .subtitle{font-size:13px;color:var(--muted);margin-top:3px}
+
+    .chat-body{flex:1;overflow:auto;padding:28px 36px;display:flex;flex-direction:column;gap:10px}
+    .messages{display:flex;flex-direction:column;gap:8px;max-width:900px;width:100%}
+
+    .msg{
+      max-width:72%;padding:10px 14px;border-radius:12px;background:#fff;box-shadow:0 1px 0 rgba(0,0,0,0.03);
+      position:relative;font-size:14px;line-height:1.35;color:var(--text);
+    }
+    .msg.me{align-self:flex-end;background:linear-gradient(180deg,#dcf8c6,#ccf0b8);border-bottom-right-radius:4px}
+    .msg .meta{font-weight:600;color:var(--accent);font-size:13px;margin-bottom:6px}
+    .msg .time{position:absolute;right:8px;bottom:6px;font-size:11px;color:#7a8b8d}
+
+    /* small image messages */
+    .msg img.preview{max-width:280px;border-radius:8px;display:block;margin-top:6px}
+
+    /* ===== Composer ===== */
+    .composer{padding:12px 18px;border-top:1px solid #e7ecef;background:linear-gradient(180deg,#f7f9fa,#f2f5f6);display:flex;gap:10px;align-items:center}
+    .composer .left-actions{display:flex;gap:8px;align-items:center}
+    .composer .text{
+      flex:1;background:#fff;padding:10px;border-radius:22px;display:flex;gap:8px;align-items:center;border:1px solid #e6ebec;
+    }
+    .text input{flex:1;border:0;outline:none;padding:6px 8px;font-size:15px;background:transparent}
+    .send-btn{width:46px;height:46px;border-radius:50%;background:var(--accent);display:grid;place-items:center;border:none;color:#fff;cursor:pointer}
+    .send-btn:active{transform:scale(.98)}
+    .icon-sm{width:20px;height:20px;display:inline-block;opacity:.9}
+
+    /* ===== Modal Perfil ===== */
+    .modal{
+      position:fixed;inset:0;background:rgba(0,0,0,0.45);display:none;align-items:center;justify-content:center;z-index:60;
+    }
+    .modal.show{display:flex}
+    .modal-card{width:360px;background:#fff;padding:18px;border-radius:12px}
+    .modal-card h3{margin-bottom:12px;color:var(--text)}
+    .profile-preview{display:flex;gap:12px;align-items:center}
+    .profile-preview .big-avatar{width:72px;height:72px;border-radius:50%;overflow:hidden;background:#dfe6e8}
+    .modal-footer{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+
+    /* ===== Responsive ===== */
+    @media (max-width:900px){
+      #app{max-width:100%}
+      .sidebar{display:none}
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <label class="avatar-btn" id="openProfile" title="Abrir perfil">
+          <img id="myAvatar" src="" alt="avatar" />
+        </label>
+
+        <div style="display:flex;flex-direction:column">
+          <strong id="myName" style="font-weight:700;color:var(--text)">Convidado</strong>
+          <small style="color:var(--muted)">Clique no avatar para editar perfil</small>
+        </div>
+
+        <div class="header-actions">
+          <button class="circle-btn" id="btnStatus" title="Status">
+            <!-- circle dots icon -->
+            <svg class="icon-sm" viewBox="0 0 24 24"><path fill="currentColor" d="M12 7a2 2 0 110-4 2 2 0 010 4zm0 4a2 2 0 110-4 2 2 0 010 4zm0 4a2 2 0 110-4 2 2 0 010 4z"/></svg>
+          </button>
+
+          <button class="circle-btn" id="btnSearchToggle" title="Pesquisar">
+            <svg class="icon-sm" viewBox="0 0 24 24"><path fill="currentColor" d="M15.5 14h-.8l-.3-.3a6.5 6.5 0 10-.7.7l.3.3v.8l5 5 1.5-1.5-5-5zM10 15a5 5 0 110-10 5 5 0 010 10z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="search-area" id="searchArea" style="display:none">
+        <div class="search">
+          <svg width="18" height="18" viewBox="0 0 24 24" style="opacity:.7"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 101.48-1.48l.27.28v.79L20 18.49 18.49 20zM10 15a5 5 0 110-10 5 5 0 010 10z"/></svg>
+          <input id="searchInput" placeholder="Pesquisar ou começar nova conversa" />
+        </div>
+      </div>
+
+      <div class="contacts" id="contacts"></div>
+    </aside>
+
+    <main class="chat">
+      <div class="chat-header">
+        <div class="avatar" id="chatAvatar"></div>
+        <div class="info">
+          <div class="title" id="chatTitle">Bate-papo Geral</div>
+          <div class="subtitle" id="chatSubtitle">Conecte-se e comece a conversar</div>
+        </div>
+        <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+          <button class="circle-btn" id="chatMenu" title="Menu"><svg class="icon-sm" viewBox="0 0 24 24"><path fill="currentColor" d="M12 7a2 2 0 110-4 2 2 0 010 4zm0 4a2 2 0 110-4 2 2 0 010 4zm0 4a2 2 0 110-4 2 2 0 010 4z"/></svg></button>
+        </div>
+      </div>
+
+      <div class="chat-body" id="chatBody">
+        <div class="messages" id="messages"></div>
+      </div>
+
+      <div class="composer">
+        <div class="left-actions">
+          <label class="circle-btn" title="Enviar imagem">
+            <input id="fileImage" type="file" accept="image/*" style="display:none" />
+            <svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M21 15v4a1 1 0 01-1 1H4a1 1 0 01-1-1V8a1 1 0 011-1h4v2H5v10h14v-4h2zm-3-8V5a4 4 0 10-8 0v2h2V5a2 2 0 114 0v2h2zM9 14l2.5-3 2 2.5L15 11l4 5H9z"/></svg>
+          </label>
+        </div>
+
+        <div class="text">
+          <input id="inputMessage" placeholder="Escreva uma mensagem..." />
+        </div>
+
+        <button class="send-btn" id="sendBtn" title="Enviar">
+          <svg width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M2 21l21-9L2 3v7l15 2-15 2v7z"/></svg>
+        </button>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal Perfil -->
+  <div class="modal" id="modalProfile">
+    <div class="modal-card">
+      <h3>Editar Perfil</h3>
+      <div class="profile-preview">
+        <div class="big-avatar" id="modalAvatar"></div>
+        <div style="flex:1">
+          <input id="inputName" placeholder="Seu nome" style="width:100%;padding:10px;border-radius:8px;border:1px solid #e6ebec" />
+          <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+            <label style="cursor:pointer;padding:8px 10px;background:#f6f8f9;border-radius:8px;border:1px solid #eef3f4">
+              Escolher foto
+              <input id="inputAvatarFile" type="file" accept="image/*" style="display:none" />
+            </label>
+            <button id="btnRemovePhoto" style="padding:8px 10px;border-radius:8px;border:1px solid #eee;background:#fff;cursor:pointer">Remover</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btnCloseModal" style="padding:8px 12px;border-radius:8px;border:1px solid #e6ebec;background:#fff;cursor:pointer">Cancelar</button>
+        <button id="btnSaveProfile" style="padding:8px 12px;border-radius:8px;background:var(--accent);color:#fff;border:none;cursor:pointer">Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== Setup Socket.IO =====
+    const socket = io();
+
+    // ===== Elements =====
+    const myAvatar = document.getElementById('myAvatar');
+    const myNameEl = document.getElementById('myName');
+    const openProfileBtn = document.getElementById('openProfile');
+    const modal = document.getElementById('modalProfile');
+    const inputName = document.getElementById('inputName');
+    const inputAvatarFile = document.getElementById('inputAvatarFile');
+    const modalAvatar = document.getElementById('modalAvatar');
+    const btnCloseModal = document.getElementById('btnCloseModal');
+    const btnSaveProfile = document.getElementById('btnSaveProfile');
+    const btnRemovePhoto = document.getElementById('btnRemovePhoto');
+
+    const contactsEl = document.getElementById('contacts');
+    const messagesEl = document.getElementById('messages');
+    const inputMessage = document.getElementById('inputMessage');
+    const sendBtn = document.getElementById('sendBtn');
+    const fileImage = document.getElementById('fileImage');
+    const searchToggle = document.getElementById('btnSearchToggle');
+    const searchArea = document.getElementById('searchArea');
+    const searchInput = document.getElementById('searchInput');
+
+    const chatAvatar = document.getElementById('chatAvatar');
+    const chatTitle = document.getElementById('chatTitle');
+    const chatSubtitle = document.getElementById('chatSubtitle');
+    const chatBody = document.getElementById('chatBody');
+
+    // ===== State =====
+    let meuNome = localStorage.getItem('nome') || '';
+    let minhaFoto = localStorage.getItem('foto') || '';
+    let usuarios = []; // lista atual do server
+    let messages = []; // cache local (não persistente)
+
+    // ===== Inicialização visual =====
+    if (minhaFoto) {
+      myAvatar.src = minhaFoto;
+      modalAvatar.style.backgroundImage = `url('${minhaFoto}')`;
+      myAvatar.style.display = 'block';
+    } else {
+      // placeholder inicial (inicial letra)
+      myAvatar.src = '';
+      myAvatar.style.background = '#dfe6e8';
+      myAvatar.style.display = 'block';
+      myAvatar.alt = '';
+      renderAvatarInitial(myAvatar, meuNome || 'Você');
+      modalAvatar.style.background = '';
+      if (meuNome) modalAvatar.textContent = meuNome.charAt(0).toUpperCase();
+    }
+
+    if (meuNome) {
+      myNameEl.textContent = meuNome;
+      inputName.value = meuNome;
+    } else {
+      myNameEl.textContent = 'Convidado';
+      inputName.value = '';
+    }
+
+    // ===== Funções utilitárias =====
+    function renderAvatarInitial(el, name){
+      const letra = (name && name[0]) ? name[0].toUpperCase() : 'U';
+      el.style.background = '#9bb5b1';
+      el.style.color = '#fff';
+      el.style.fontWeight = '700';
+      el.style.display = 'flex';
+      el.style.alignItems = 'center';
+      el.style.justifyContent = 'center';
+      el.style.fontSize = '18px';
+      el.textContent = letra;
+    }
+
+    function dataURLtoFile(dataurl, filename) {
+      // Não usado, mas útil se quiser manipular
+      var arr = dataurl.split(','), mime = arr[0].match(/:(.*?);/)[1],
+          bstr = atob(arr[1]), n = bstr.length, u8arr = new Uint8Array(n);
+      while(n--){ u8arr[n] = bstr.charCodeAt(n); }
+      return new File([u8arr], filename, {type:mime});
+    }
+
+    function timeFmt(iso) {
+      const d = new Date(iso);
+      return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+    }
+
+    // ===== Profile modal actions =====
+    openProfileBtn.addEventListener('click', () => {
+      modal.classList.add('show');
+    });
+    btnCloseModal.addEventListener('click', () => {
+      modal.classList.remove('show');
+    });
+
+    inputAvatarFile.addEventListener('change', (ev) => {
+      const f = ev.target.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const data = e.target.result;
+        modalAvatar.style.backgroundImage = `url('${data}')`;
+        modalAvatar.textContent = '';
+        modalAvatar.style.backgroundSize = 'cover';
+        modalAvatar.style.backgroundPosition = 'center';
+        // keep base64 in a temporary field
+        modalAvatar._newFoto = data;
+      };
+      reader.readAsDataURL(f);
+    });
+
+    btnRemovePhoto.addEventListener('click', () => {
+      modalAvatar.style.backgroundImage = '';
+      modalAvatar.textContent = (inputName.value || meuNome || 'U').charAt(0).toUpperCase();
+      delete modalAvatar._newFoto;
+    });
+
+    btnSaveProfile.addEventListener('click', () => {
+      const novoNome = inputName.value.trim();
+      const novaFoto = modalAvatar._newFoto || null;
+
+      if (novoNome) {
+        meuNome = novoNome;
+        localStorage.setItem('nome', meuNome);
+        myNameEl.textContent = meuNome;
+      }
+
+      if (novaFoto) {
+        minhaFoto = novaFoto;
+        localStorage.setItem('foto', minhaFoto);
+        myAvatar.src = minhaFoto;
+        myAvatar.style.background = '';
+        modalAvatar.style.backgroundImage = `url('${minhaFoto}')`;
+      } else if (!modalAvatar._newFoto && !minhaFoto) {
+        // sem foto
+        minhaFoto = '';
+        localStorage.removeItem('foto');
+        myAvatar.src = '';
+        renderAvatarInitial(myAvatar, meuNome || 'Você');
+      }
+
+      // envia atualização para o servidor
+      socket.emit('register', { nome: meuNome, foto: minhaFoto });
+      socket.emit('update profile', { nome: meuNome, foto: minhaFoto });
+
+      modal.classList.remove('show');
+    });
+
+    // Abre modal ao pressionar avatar pequeno do header
+    myAvatar.addEventListener('error', () => {
+      // fallback se imagem inválida
+      myAvatar.src = '';
+      renderAvatarInitial(myAvatar, meuNome || 'Você');
+    });
+
+    // ===== Search toggle =====
+    searchToggle.addEventListener('click', () => {
+      if (searchArea.style.display === 'none' || !searchArea.style.display) {
+        searchArea.style.display = 'block';
+        searchInput.focus();
+      } else {
+        searchArea.style.display = 'none';
+        searchInput.value = '';
+        renderContacts(usuarios);
+      }
+    });
+
+    searchInput.addEventListener('input', () => {
+      const q = searchInput.value.trim().toLowerCase();
+      const filtered = usuarios.filter(u => (u.nome||'').toLowerCase().includes(q));
+      renderContacts(filtered);
+    });
+
+    // ===== Contacts rendering =====
+    function renderContacts(list){
+      contactsEl.innerHTML = '';
+      if (!list || list.length === 0) {
+        contactsEl.innerHTML = `<div style="padding:20px;color:var(--muted);text-align:center">Nenhum usuário online</div>`;
+        return;
+      }
+      list.forEach(u => {
+        const div = document.createElement('div');
+        div.className = 'contact';
+        div.dataset.id = u.id;
+
+        const avatar = document.createElement('div');
+        avatar.className = 'c-avatar';
+        if (u.foto) {
+          avatar.style.backgroundImage = `url('${u.foto}')`;
+          avatar.style.backgroundSize = 'cover';
+          avatar.style.backgroundPosition = 'center';
+          avatar.textContent = '';
+        } else {
+          avatar.textContent = (u.nome || 'U').charAt(0).toUpperCase();
+        }
+
+        const info = document.createElement('div');
+        info.className = 'c-info';
+        const name = document.createElement('div');
+        name.className = 'name';
+        name.textContent = u.nome || 'Usuário';
+        const last = document.createElement('div');
+        last.className = 'last';
+        last.textContent = 'Online';
+
+        info.appendChild(name);
+        info.appendChild(last);
+        div.appendChild(avatar);
+        div.appendChild(info);
+
+        div.addEventListener('click', () => {
+          // Ao clicar em contato, abre "chat privado" - para simplicidade aqui só muda o título
+          chatTitle.textContent = u.nome;
+          chatSubtitle.textContent = 'Online';
+          if (u.foto) {
+            chatAvatar.style.backgroundImage = `url('${u.foto}')`;
+            chatAvatar.textContent = '';
+            chatAvatar.style.backgroundSize = 'cover';
+            chatAvatar.style.backgroundPosition = 'center';
+          } else {
+            chatAvatar.style.backgroundImage = '';
+            chatAvatar.textContent = (u.nome||'U').charAt(0).toUpperCase();
+            chatAvatar.style.display = 'flex';
+            chatAvatar.style.alignItems = 'center';
+            chatAvatar.style.justifyContent = 'center';
+          }
+        });
+
+        contactsEl.appendChild(div);
+      });
+    }
+
+    // ===== Messages rendering =====
+    function addMessageToUI(msg){
+      const el = document.createElement('div');
+      el.className = 'msg' + (msg.nome === meuNome ? ' me' : '');
+      // Nome / meta
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = msg.nome || 'Usuário';
+      el.appendChild(meta);
+
+      // Text
+      const txt = document.createElement('div');
+      txt.className = 'text';
+      txt.textContent = msg.mensagem || '';
+      el.appendChild(txt);
+
+      // If there is an image
+      if (msg.image) {
+        const im = document.createElement('img');
+        im.className = 'preview';
+        im.src = msg.image;
+        el.appendChild(im);
+      }
+
+      // time
+      const time = document.createElement('div');
+      time.className = 'time';
+      time.textContent = timeFmt(msg.time || new Date().toISOString());
+      el.appendChild(time);
+
+      messagesEl.appendChild(el);
+      // scroll suave para baixo
+      setTimeout(() => {
+        chatBody.scrollTo({ top: chatBody.scrollHeight, behavior: 'smooth' });
+      }, 30);
+    }
+
+    // ===== Sending messages =====
+    sendBtn.addEventListener('click', sendMessage);
+    inputMessage.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+
+    function sendMessage(imageBase64){
+      const texto = inputMessage.value.trim();
+      if (!texto && !imageBase64) return;
+      const payload = {
+        nome: meuNome || 'Convidado',
+        mensagem: texto || '',
+        foto: minhaFoto || '',
+        image: imageBase64 || null,
+        time: new Date().toISOString(),
+      };
+      socket.emit('chat message', payload);
+      inputMessage.value = '';
+    }
+
+    // ===== Sending inline image from composer =====
+    fileImage.addEventListener('change', (ev) => {
+      const f = ev.target.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = (e) => {
+        const data = e.target.result;
+        // envia mensagem com a imagem
+        sendMessage(data);
+      };
+      r.readAsDataURL(f);
+      // limpa o input para permitir novo envio
+      ev.target.value = '';
+    });
+
+    // ===== Socket events =====
+    socket.on('connect', () => {
+      // se já temos nome, registra automaticamente
+      if (meuNome) {
+        socket.emit('register', { nome: meuNome, foto: minhaFoto });
+      }
+      // pede lista de usuarios
+      socket.emit('request usuarios');
+    });
+
+    socket.on('usuarios', (lista) => {
+      usuarios = lista || [];
+      // Remove self from contacts display? (optional) we'll show all
+      renderContacts(usuarios);
+    });
+
+    socket.on('chat message', (msg) => {
+      // Filtra mensagens vazias
+      if (!msg || (!msg.mensagem && !msg.image)) return;
+      addMessageToUI(msg);
+    });
+
+    // ===== Inicial UI tweaks =====
+    // Mostra avatar inicial no header do chat
+    if (minhaFoto) {
+      chatAvatar.style.backgroundImage = `url('${minhaFoto}')`;
+      chatAvatar.style.backgroundSize = 'cover';
+    } else {
+      chatAvatar.textContent = (meuNome || 'B').charAt(0).toUpperCase();
+      chatAvatar.style.display = 'flex';
+      chatAvatar.style.alignItems = 'center';
+      chatAvatar.style.justifyContent = 'center';
+    }
+
+    // Se o usuário não tiver nome, abre modal para definir
+    if (!meuNome) {
+      setTimeout(() => {
+        modal.classList.add('show');
+        inputName.focus();
+      }, 400);
+    }
+
+    // Auto salvar nome ao pressionar Enter dentro do modal
+    inputName.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        btnSaveProfile.click();
+      }
+    });
+
+    // ===== Extra: atualiza lista a cada 10s (opcional) =====
+    setInterval(() => {
+      socket.emit('request usuarios');
+    }, 10000);
+
+    // ===== Pequeno ajuste para arrumar avatar inicial no load =====
+    window.addEventListener('load', () => {
+      if (!minhaFoto && meuNome) {
+        renderAvatarInitial(myAvatar, meuNome);
+        modalAvatar.textContent = meuNome.charAt(0).toUpperCase();
+      }
+    });
+  </script>
+</body>
+</html>
